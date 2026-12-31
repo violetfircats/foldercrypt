@@ -75,17 +75,47 @@ fn main() -> ExitCode {
             Some(p) => run_decrypt(Path::new(p)),
             None => Err("用法: foldercrypt decrypt <文件.fcvault>".into()),
         },
+        // 无界面自动化(测试/脚本用):密码经环境变量 FCPW 传入,不经命令行。
+        Some("encrypt-cli") => match (args.get(1), std::env::var("FCPW")) {
+            (Some(p), Ok(pw)) => {
+                let dir = Path::new(p);
+                let name = dir.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let dest = dir.with_file_name(format!("{name}.fcvault"));
+                let delete = args.get(2).map(|s| s == "--delete").unwrap_or(false);
+                vault::encrypt_dir(dir, &dest, &pw, delete)
+                    .map(|n| format!("OK encrypted {n} entries -> {}", dest.display()))
+                    .map_err(|e| e.to_string())
+            }
+            _ => Err("用法: FCPW=<密码> foldercrypt encrypt-cli <文件夹> [--delete]".into()),
+        },
+        Some("decrypt-cli") => match (args.get(1), std::env::var("FCPW")) {
+            (Some(p), Ok(pw)) => {
+                let f = Path::new(p);
+                let parent = f.parent().unwrap_or(Path::new("."));
+                vault::decrypt_vault(f, parent, &pw)
+                    .map(|out| format!("OK decrypted -> {}", out.display()))
+                    .map_err(|e| e.to_string())
+            }
+            _ => Err("用法: FCPW=<密码> foldercrypt decrypt-cli <文件.fcvault>".into()),
+        },
         _ => Ok(
             "FolderCrypt - 轻量文件夹加密\n\n首次使用请先注册右键菜单:\n  foldercrypt install\n\n之后在资源管理器中:\n· 右键文件夹 → 使用 FolderCrypt 加密\n· 右键 .fcvault → 使用 FolderCrypt 解密\n\n卸载菜单: foldercrypt uninstall\n\n算法: AES-256-GCM + Argon2id(64MiB)".into(),
         ),
     };
+    let cli_mode = args.first().map(|s| s.ends_with("-cli")).unwrap_or(false);
     match result {
         Ok(msg) => {
-            ui::info(&msg);
+            if cli_mode {
+                println!("{msg}");
+            } else {
+                ui::info(&msg);
+            }
             ExitCode::SUCCESS
         }
         Err(msg) => {
-            if msg != "已取消" {
+            if cli_mode {
+                eprintln!("{msg}");
+            } else if msg != "已取消" {
                 ui::error(&msg);
             }
             ExitCode::FAILURE
