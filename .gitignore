@@ -3,3 +3,6 @@
 *.fcvault.tmp
 # 本机链接器 workaround,不入库
 .cargo/
+
+# 构建产物
+dist/
