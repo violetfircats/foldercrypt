@@ -494,9 +494,13 @@ mod tests {
         make_tree(&src);
         let vault = base.join("d.fcvault");
         encrypt_dir(&src, &vault, "right", false).unwrap();
-        let err = decrypt_vault(&vault, &base, "wrong").unwrap_err();
-        assert!(matches!(err, Error::WrongPassword));
-        assert!(!base.join("d").exists());
+        let out = base.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let err = decrypt_vault(&vault, &out, "wrong").unwrap_err();
+        assert!(matches!(err, Error::WrongPassword), "实际错误: {err:?}");
+        // 解密失败不应留下任何还原产物(源目录 d 本来就保留)。
+        assert!(!out.join("d").exists());
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -512,8 +516,11 @@ mod tests {
         let last = bytes.len() - 1;
         bytes[last] ^= 0xff; // 翻转密文最后一位
         fs::write(&vault, bytes).unwrap();
-        let err = decrypt_vault(&vault, &base, "pw").unwrap_err();
-        assert!(matches!(err, Error::WrongPassword));
+        let out = base.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let err = decrypt_vault(&vault, &out, "pw").unwrap_err();
+        assert!(matches!(err, Error::WrongPassword), "实际错误: {err:?}");
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
         fs::remove_dir_all(&base).unwrap();
     }
 
